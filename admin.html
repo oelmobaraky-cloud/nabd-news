@@ -1,0 +1,159 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DailyPulse Admin</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+body {
+  font-family: Arial;
+  background: #f2f4f8;
+  padding: 30px;
+}
+.container {
+  max-width: 700px;
+  margin: auto;
+  background: white;
+  padding: 25px;
+  border-radius: 12px;
+}
+input, textarea, select {
+  width: 100%;
+  padding: 12px;
+  margin: 10px 0;
+  box-sizing: border-box;
+}
+button {
+  padding: 12px 20px;
+  background: #202c42;
+  color: white;
+  border: none;
+  cursor: pointer;
+  border-radius: 5px;
+}
+#dashboard { display: none; }
+</style>
+</head>
+
+<body>
+<div class="container">
+<h1>DailyPulse Admin</h1>
+
+<div id="login">
+<h2>Admin Login</h2>
+<input id="email" type="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<p id="message"></p>
+</div>
+
+<div id="dashboard">
+<h2>Publish a Story</h2>
+
+<input id="title" placeholder="Story title">
+
+<select id="category">
+<option>Life</option>
+<option>Mystery</option>
+<option>Love</option>
+<option>Real Stories</option>
+</select>
+
+<input id="image" type="file" accept="image/*">
+
+<textarea id="description" placeholder="Short description"></textarea>
+
+<textarea id="content" rows="12" placeholder="Write your story"></textarea>
+
+<button onclick="publishStory()">Publish Story</button>
+<button onclick="logout()">Logout</button>
+
+<p id="status"></p>
+</div>
+</div>
+
+<script>
+const URL = "https://wypamuavngwptmaonefa.supabase.co";
+const KEY = "sb_publishable_3XmZm-3v4vEFXEi8qosyxA_2sXw5YbS";
+
+const db = window.supabase.createClient(URL, KEY);
+
+async function login() {
+  const {data, error} = await db.auth.signInWithPassword({
+    email: document.getElementById("email").value,
+    password: document.getElementById("password").value
+  });
+
+  if(error) {
+    document.getElementById("message").textContent = error.message;
+    return;
+  }
+
+  showDashboard();
+}
+
+function showDashboard() {
+  document.getElementById("login").style.display = "none";
+  document.getElementById("dashboard").style.display = "block";
+}
+
+async function logout() {
+  await db.auth.signOut();
+  location.reload();
+}
+
+async function publishStory() {
+  const status = document.getElementById("status");
+  status.textContent = "Publishing...";
+
+  const file = document.getElementById("image").files[0];
+  let imageUrl = null;
+
+  if(file) {
+    const filename = crypto.randomUUID() + "-" + file.name;
+
+    const {error: uploadError} = await db.storage
+      .from("story-images")
+      .upload(filename, file);
+
+    if(uploadError) {
+      status.textContent = uploadError.message;
+      return;
+    }
+
+    const {data} = db.storage
+      .from("story-images")
+      .getPublicUrl(filename);
+
+    imageUrl = data.publicUrl;
+  }
+
+  const {error} = await db.from("stories").insert({
+    title: document.getElementById("title").value,
+    category: document.getElementById("category").value,
+    image_url: imageUrl,
+    description: document.getElementById("description").value,
+    content: document.getElementById("content").value,
+    published: true
+  });
+
+  status.textContent = error ? error.message : "Story published successfully!";
+
+  if(!error) {
+    document.getElementById("title").value = "";
+    document.getElementById("description").value = "";
+    document.getElementById("content").value = "";
+    document.getElementById("image").value = "";
+  }
+}
+
+db.auth.getSession().then(({data}) => {
+  if(data.session) showDashboard();
+});
+</script>
+</body>
+</html>
