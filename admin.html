@@ -77,83 +77,103 @@ button {
 </div>
 
 <script>
-const URL = "https://wypamuavngwptmaonefa.supabase.co";
-const KEY = "sb_publishable_3XmZm-3v4vEFXEi8qosyxA_2sXw5YbS";
 
-const db = window.supabase.createClient(URL, KEY);
+const SUPABASE_URL = "https://wypamuavngwptmaonefa.supabase.co";
+const SUPABASE_KEY = "sb_publishable_3XmZm-3v4vEFXEi8qosyxA_2sXw5YbS";
 
-async function login() {
-  const {data, error} = await db.auth.signInWithPassword({
-    email: document.getElementById("email").value,
-    password: document.getElementById("password").value
-  });
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
 
-  if(error) {
-    document.getElementById("message").textContent = error.message;
-    return;
+window.login = async function () {
+  const message = document.getElementById("message");
+  message.textContent = "Connecting...";
+
+  try {
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    if (!email || !password) {
+      message.textContent = "Enter your email and password.";
+      return;
+    }
+
+    const { data, error } = await db.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) {
+      message.textContent = error.message;
+      return;
+    }
+
+    showDashboard();
+  } catch (err) {
+    message.textContent = err.message;
   }
-
-  showDashboard();
-}
+};
 
 function showDashboard() {
   document.getElementById("login").style.display = "none";
   document.getElementById("dashboard").style.display = "block";
 }
 
-async function logout() {
+window.logout = async function () {
   await db.auth.signOut();
   location.reload();
-}
+};
 
-async function publishStory() {
+window.publishStory = async function () {
   const status = document.getElementById("status");
   status.textContent = "Publishing...";
 
-  const file = document.getElementById("image").files[0];
-  let imageUrl = null;
+  try {
+    const file = document.getElementById("image").files[0];
+    let imageUrl = null;
 
-  if(file) {
-    const filename = crypto.randomUUID() + "-" + file.name;
+    if (file) {
+      const filename = crypto.randomUUID() + "-" + file.name;
 
-    const {error: uploadError} = await db.storage
-      .from("story-images")
-      .upload(filename, file);
+      const { error } = await db.storage
+        .from("story-images")
+        .upload(filename, file);
 
-    if(uploadError) {
-      status.textContent = uploadError.message;
-      return;
+      if (error) throw error;
+
+      imageUrl = db.storage
+        .from("story-images")
+        .getPublicUrl(filename).data.publicUrl;
     }
 
-    const {data} = db.storage
-      .from("story-images")
-      .getPublicUrl(filename);
+    const { error } = await db.from("stories").insert({
+      title: document.getElementById("title").value,
+      category: document.getElementById("category").value,
+      image_url: imageUrl,
+      description: document.getElementById("description").value,
+      content: document.getElementById("content").value,
+      published: true
+    });
 
-    imageUrl = data.publicUrl;
+    if (error) throw error;
+
+    status.textContent = "Story published successfully!";
+
+  } catch (err) {
+    status.textContent = "Error: " + err.message;
+  }
+};
+
+db.auth.getSession().then(({ data, error }) => {
+  if (error) {
+    console.error(error);
+    return;
   }
 
-  const {error} = await db.from("stories").insert({
-    title: document.getElementById("title").value,
-    category: document.getElementById("category").value,
-    image_url: imageUrl,
-    description: document.getElementById("description").value,
-    content: document.getElementById("content").value,
-    published: true
-  });
-
-  status.textContent = error ? error.message : "Story published successfully!";
-
-  if(!error) {
-    document.getElementById("title").value = "";
-    document.getElementById("description").value = "";
-    document.getElementById("content").value = "";
-    document.getElementById("image").value = "";
-  }
-}
-
-db.auth.getSession().then(({data}) => {
-  if(data.session) showDashboard();
+  if (data.session) showDashboard();
 });
+
 </script>
 </body>
 </html>
